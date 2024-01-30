@@ -1,5 +1,6 @@
 import json
 from timeit import default_timer as timer
+from tqdm.auto import tqdm
 
 from pylathedb.utils import ConfigHandler, Similarity, get_logger, Tokenizer, next_path
 from pylathedb.utils.lathe_result import LatheResult
@@ -12,6 +13,22 @@ from pylathedb.evaluation import EvaluationHandler
 
 
 logger = get_logger(__name__)
+
+_spacy_model = None
+
+def _load_spacy_model():
+    '''Loads spaCy's `en_core_web_sm` on first use (optional BERT/NER features).'''
+    global _spacy_model
+    if _spacy_model is None:
+        try:
+            import en_core_web_sm
+        except ImportError as e:
+            raise ImportError(
+                "use_ner=True needs the optional dependencies: "
+                "pip install 'pylathedb[bert]' && python -m spacy download en_core_web_sm"
+            ) from e
+        _spacy_model = en_core_web_sm.load()
+    return _spacy_model
 class Lathe:
     def __init__(self, **kwargs):
         config_directory = kwargs.get('config_directory','../config/')
@@ -66,7 +83,7 @@ class Lathe:
 
         self.index_handler.load_indexes(keywords = keywords_to_load)
 
-        for item in self.get_queryset():
+        for item in tqdm(self.get_queryset()):
             keyword_query = item['keyword_query']
 
             if keyword_query in preprocessed_results:
@@ -125,6 +142,7 @@ class Lathe:
         show_kms_in_result = kwargs.get('show_kms_in_result',True)
         use_result_class = kwargs.get('use_result_class',True)
         input_cjns = kwargs.get('input_cjns',{})
+        use_ner = kwargs.get('use_ner',False)
 
         # weight_scheme is passed positionally below, so remove it from kwargs
         weight_scheme = kwargs.pop('weight_scheme',0)
@@ -149,7 +167,12 @@ class Lathe:
 
         # print(f'Keyword Query: {keyword_query}')
         keywords =  self.tokenizer.keywords(keyword_query)
-        compound_keywords =  self.tokenizer.compound_keywords(keyword_query)
+        if use_ner:
+            # Optional: needs `pip install pylathedb[bert]` and the spaCy model en_core_web_sm
+            nlp = _load_spacy_model()
+            compound_keywords = [self.tokenizer.keywords(ent.text) for ent in nlp(keyword_query).ents]
+        else:
+            compound_keywords = self.tokenizer.compound_keywords(keyword_query)
 
         for _ in range(repeat):  
             if not assume_golden_qms:
@@ -261,7 +284,8 @@ class Lathe:
         return result
 
     def change_queryset(self,ans=None):
-        self._queryset=None
+        if ans is not None:
+            self._queryset=None
         self.config.change_queryset(ans)
         self.load_indexes()
 
