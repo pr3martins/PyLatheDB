@@ -3,6 +3,8 @@ from psycopg2.sql import SQL, Identifier
 from prettytable import PrettyTable
 from itertools import groupby
 import pandas as pd
+from sqlalchemy import create_engine
+from sqlalchemy.engine import URL
 
 from pylathedb.utils import ConfigHandler,get_logger
 
@@ -13,6 +15,26 @@ logger = get_logger(__name__)
 class DatabaseHandler:
     def __init__(self,config):
         self.config = config
+        self.timeout = 100000  # statement timeout (ms) for the DataFrame queries
+        self.engine = None
+        self._engine_connection = None
+
+    def load_engine(self):
+        connection = self.config.connection
+        # URL.create escapes special characters (e.g. '@' in the password) and
+        # uses the configured port instead of assuming 5432.
+        url = URL.create(
+            'postgresql+psycopg2',
+            username=connection.get('user'),
+            password=connection.get('password'),
+            host=connection.get('host'),
+            port=connection.get('port',5432),
+            database=connection.get('database'),
+        )
+        if self.engine is not None:
+            self.engine.dispose()
+        self._engine_connection = dict(connection)
+        self.engine = create_engine(url,connect_args={"options": f"-c statement_timeout={self.timeout}"})
 
     def get_tables_and_attributes(self):
         with psycopg2.connect(**self.config.connection) as conn:
@@ -108,9 +130,13 @@ class DatabaseHandler:
                 return table
 
     def get_dataframe(self,sql,**kwargs):
-        with psycopg2.connect(**self.config.connection) as conn:
-            df=pd.read_sql(sql,conn)
-            return df
+        # timeout = kwargs.get('timeout',100000)
+        # Rebuild the engine when the active database changes (see Lathe.change_queryset)
+        if self.engine is None or self._engine_connection != dict(self.config.connection):
+            self.load_engine()
+
+        df = pd.read_sql_query(sql, self.engine)
+        return df
 
     def exist_results(self,sql):
         sql = f"SELECT EXISTS ({sql.rstrip(';')});"

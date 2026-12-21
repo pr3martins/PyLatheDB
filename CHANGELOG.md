@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- BERT-based CJN ranking (`cjn_ranking_method`, `bert_similarity`, `snapshot_method`, `snapshot_size`) and spaCy NER for compound keywords (`use_ner`). These need `pip install "pylathedb[bert]"`; the default ranking is unchanged and needs no extra dependencies.
+- `CandidateNetworkHandler.get_bert_model()`, which loads the embedding model on first use. Before, creating the handler loaded it.
+- `sqlalchemy` and `tqdm` are now dependencies.
+
+### Changed
+- Indexes can be located with a single `dataset_directory` entry in the dataset config. The older `schema_index_filepath`, `value_index_filepath` and `schema_graph_filepath` entries still work.
+- `DatabaseHandler.get_dataframe` runs through SQLAlchemy with a statement timeout (100 s). The connection URL uses the configured port (default 5432) and escapes special characters in the password. The engine is rebuilt when the active database changes.
+
+### Fixed
+- `BERTHandler.encode` used an undefined `model` and `embeddings` for `multi-qa-mpnet-base-dot-v1`.
+- `Graph.show()` and `CandidateNetwork.show()` import `display`.
+
 ## 1.0.10
 
 ### Fixed

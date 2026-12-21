@@ -1,17 +1,34 @@
 import json
 from timeit import default_timer as timer
+from tqdm.auto import tqdm
 
 from pylathedb.utils import ConfigHandler, Similarity, get_logger, Tokenizer, next_path
 from pylathedb.utils.lathe_result import LatheResult
 from pylathedb.index import IndexHandler
 from pylathedb.database import DatabaseHandler
 from pylathedb.keyword_match import KeywordMatchHandler
-from pylathedb.query_match import QueryMatchHandler
+from pylathedb.query_match import QueryMatchHandler, QueryMatch
 from pylathedb.candidate_network import CandidateNetworkHandler
 from pylathedb.evaluation import EvaluationHandler
 
 
 logger = get_logger(__name__)
+
+_spacy_model = None
+
+def _load_spacy_model():
+    '''Loads spaCy's `en_core_web_sm` on first use (optional BERT/NER features).'''
+    global _spacy_model
+    if _spacy_model is None:
+        try:
+            import en_core_web_sm
+        except ImportError as e:
+            raise ImportError(
+                "use_ner=True needs the optional dependencies: "
+                "pip install 'pylathedb[bert]' && python -m spacy download en_core_web_sm"
+            ) from e
+        _spacy_model = en_core_web_sm.load()
+    return _spacy_model
 class Lathe:
     def __init__(self, **kwargs):
         config_directory = kwargs.get('config_directory','../config/')
@@ -22,8 +39,8 @@ class Lathe:
 
         self.max_qm_size = 3
         self.max_cjn_size = 5
-        self.topk_cns = 5
-        self.configuration = (5,1,9)
+        self.topk_cns = 20
+        self.configuration = (8,1,9)
 
         self.database_handler = DatabaseHandler(self.config)
         self.index_handler = IndexHandler(self.config, self.database_handler)
@@ -38,7 +55,6 @@ class Lathe:
         self.evaluation_handler = EvaluationHandler(self.config)
         self.candidate_network_handler = CandidateNetworkHandler(self.database_handler)
         self.evaluation_handler.load_golden_standards()
-
 
         self._queryset=None
 
@@ -67,7 +83,7 @@ class Lathe:
 
         self.index_handler.load_indexes(keywords = keywords_to_load)
 
-        for item in self.get_queryset():
+        for item in tqdm(self.get_queryset()):
             keyword_query = item['keyword_query']
 
             if keyword_query in preprocessed_results:
@@ -125,6 +141,8 @@ class Lathe:
         skip_cn_generations = kwargs.get('skip_cn_generations',False)
         show_kms_in_result = kwargs.get('show_kms_in_result',True)
         use_result_class = kwargs.get('use_result_class',True)
+        input_cjns = kwargs.get('input_cjns',{})
+        use_ner = kwargs.get('use_ner',False)
 
         # weight_scheme is passed positionally below, so remove it from kwargs
         weight_scheme = kwargs.pop('weight_scheme',0)
@@ -147,12 +165,16 @@ class Lathe:
         if isinstance(keyword_query, int):
             keyword_query=self.get_queryset()[keyword_query-1]['keyword_query']
 
-        print(f'Keyword Query: {keyword_query}')
+        # print(f'Keyword Query: {keyword_query}')
         keywords =  self.tokenizer.keywords(keyword_query)
-        compound_keywords =  self.tokenizer.compound_keywords(keyword_query)
+        if use_ner:
+            # Optional: needs `pip install pylathedb[bert]` and the spaCy model en_core_web_sm
+            nlp = _load_spacy_model()
+            compound_keywords = [self.tokenizer.keywords(ent.text) for ent in nlp(keyword_query).ents]
+        else:
+            compound_keywords = self.tokenizer.compound_keywords(keyword_query)
 
-        for _ in range(repeat):
-            
+        for _ in range(repeat):  
             if not assume_golden_qms:
                 start_skm_time = timer()
                 
@@ -193,19 +215,37 @@ class Lathe:
                 kwargs['desired_cn'] = desired_cn
             else:
                 kwargs['desired_cn'] = None
-
-            if not skip_cn_generations:
-                ranked_cns = self.candidate_network_handler.generate_cns(
-                    self.index_handler.schema_index,
-                    self.index_handler.schema_graph,
-                    ranked_query_matches,
-                    keywords,
-                    weight_scheme,
+                
+            if keyword_query not in input_cjns:
+                if not skip_cn_generations:
+                    ranked_cns = self.candidate_network_handler.generate_cns(
+                        self.index_handler.schema_index,
+                        self.index_handler.schema_graph,
+                        ranked_query_matches,
+                        keywords,
+                        weight_scheme,
+                        keyword_query,
                         **kwargs,
-                )
+                    )
             else:
-                ranked_cns=[]
+                returned_cns=input_cjns.setdefault(keyword_query,[])
+                for cjn in returned_cns:
+                    cjn.calculate_score(
+                        QueryMatch(cjn.non_free_keyword_matches()),
+                        keyword_query,
+                        self.index_handler.schema_graph,
+                        self.index_handler.schema_index,
+                        self.database_handler,
+                        self.candidate_network_handler.get_bert_model(kwargs.get('cjn_ranking_method',0)),
+                        **kwargs
+                    )
 
+
+                ranked_cns=sorted(
+                    returned_cns,
+                    key=lambda candidate_network: candidate_network.score,
+                    reverse=True
+                )
 
             logger.info('%d CNs generated: %s',len(ranked_cns),[(cn.score,cn) for cn in ranked_cns])
             end_cn_time = timer()
@@ -244,7 +284,8 @@ class Lathe:
         return result
 
     def change_queryset(self,ans=None):
-        self._queryset=None
+        if ans is not None:
+            self._queryset=None
         self.config.change_queryset(ans)
         self.load_indexes()
 

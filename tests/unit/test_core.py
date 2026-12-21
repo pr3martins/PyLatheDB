@@ -157,3 +157,80 @@ def test_quoted_phrase_reaches_compound_filter():
     lathe.keyword_search('"julia roberts" films', use_result_class=False)
     args = lathe.keyword_match_handler.filter_kwmatches_by_compound_keywords.call_args.args
     assert args[1] == [['julia', 'roberts']]
+
+
+# ------------------------------------------------ optional BERT dependencies
+def test_import_does_not_load_heavy_bert_dependencies():
+    import sys
+    already = {m for m in ('torch', 'sentence_transformers', 'sklearn', 'spacy') if m in sys.modules}
+    import pylathedb.lathe, pylathedb.candidate_network  # noqa: F401
+    loaded_now = {m for m in ('torch', 'sentence_transformers', 'sklearn', 'spacy') if m in sys.modules}
+    assert loaded_now == already
+
+
+def test_default_cjn_ranking_needs_no_bert_model():
+    from pylathedb.candidate_network import CandidateNetworkHandler
+    assert CandidateNetworkHandler(MagicMock()).get_bert_model(0) is None
+
+
+def test_bert_ranking_without_extras_gives_clear_error():
+    try:
+        import sentence_transformers  # noqa: F401
+        pytest.skip('bert extra is installed')
+    except ImportError:
+        pass
+    from pylathedb.candidate_network import CandidateNetworkHandler
+    with pytest.raises(ImportError, match=r"pylathedb\[bert\]"):
+        CandidateNetworkHandler(MagicMock()).get_bert_model(1)
+
+
+# ------------------------------------------------ index paths and DB engine
+def _index_handler(**config):
+    from types import SimpleNamespace
+    from pylathedb.index import IndexHandler
+    return IndexHandler(SimpleNamespace(**config), MagicMock())
+
+
+def test_index_paths_from_dataset_directory():
+    h = _index_handler(dataset_directory='cfg/datasets/imdb')
+    assert h._index_path('value_index') == 'cfg/datasets/imdb/value_index'
+    assert h._index_path('schema_graph') == 'cfg/datasets/imdb/schema_graph'
+
+
+def test_index_paths_from_legacy_filepath_entries():
+    h = _index_handler(schema_index_filepath='c/idx/imdb_schema_index.pickle',
+                       value_index_filepath='c/idx/imdb_value_index.db',
+                       schema_graph_filepath='c/idx/imdb_schema_graph.pickle')
+    assert h._index_path('schema_index') == 'c/idx/imdb_schema_index.pickle'
+    assert h._index_path('value_index') == 'c/idx/imdb_value_index.db'
+    assert h._index_path('schema_graph') == 'c/idx/imdb_schema_graph.pickle'
+
+
+def test_database_engine_url_uses_port_and_escapes_password():
+    from types import SimpleNamespace
+    from pylathedb.database import DatabaseHandler
+    cfg = SimpleNamespace(connection={'user': 'u', 'password': 'p@ss/w:rd', 'host': 'h',
+                                      'port': 5433, 'database': 'imdb'})
+    db = DatabaseHandler(cfg)
+    db.load_engine()
+    url = db.engine.url
+    assert (url.host, url.port, url.database, url.password) == ('h', 5433, 'imdb', 'p@ss/w:rd')
+
+
+def test_database_engine_follows_database_change():
+    from types import SimpleNamespace
+    from pylathedb.database import DatabaseHandler
+    cfg = SimpleNamespace(connection={'user': 'u', 'password': 'x', 'host': 'h', 'database': 'imdb'})
+    db = DatabaseHandler(cfg)
+    db.load_engine()
+    first = db.engine
+    cfg.connection['database'] = 'mondial'
+    pandas_calls = []
+    import pylathedb.database.database_handler as mod
+    orig = mod.pd.read_sql_query
+    mod.pd.read_sql_query = lambda sql, engine: pandas_calls.append(engine.url.database)
+    try:
+        db.get_dataframe('SELECT 1')
+    finally:
+        mod.pd.read_sql_query = orig
+    assert db.engine is not first and pandas_calls == ['mondial']

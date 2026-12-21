@@ -6,3 +6,5 @@ prettytable
 pandas
 graphviz
 ipython
+sqlalchemy
+tqdm
