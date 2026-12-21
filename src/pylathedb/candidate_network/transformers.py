@@ -1,7 +1,3 @@
-from transformers import AutoTokenizer, AutoModel
-import torch
-import torch.nn.functional as F
-
 class BERTHandler:
     def __init__(self, model_name = None):
         self.model = None
@@ -12,12 +8,16 @@ class BERTHandler:
             self.model_name = model_name
 
     def load_model(self):
+        from transformers import AutoTokenizer, AutoModel  # optional: pylathedb[bert]
         print(self.model_name)
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_name)
         self.model = AutoModel.from_pretrained(self.model_name)
         return self.model
 
     def encode(self,sentences):
+        import torch  # optional: pylathedb[bert]
+        import torch.nn.functional as F
+
         def mean_pooling(model_output, attention_mask):
             token_embeddings = model_output[0] #First element of model_output contains all token embeddings
             input_mask_expanded = attention_mask.unsqueeze(-1).expand(token_embeddings.size()).float()
@@ -37,9 +37,9 @@ class BERTHandler:
         else:
             # Compute token embeddings
             with torch.no_grad():
-                model_output = model(**encoded_input, return_dict=True)
+                model_output = self.model(**encoded_input, return_dict=True)
             # Perform pooling
-            embeddings = cls_pooling(model_output)
+            sentence_embeddings = cls_pooling(model_output)
 
         # Normalize embeddings
         sentence_embeddings = F.normalize(sentence_embeddings, p=2, dim=1)

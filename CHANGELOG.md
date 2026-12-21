@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- BERT-based CJN ranking (`cjn_ranking_method`, `bert_similarity`, `snapshot_method`, `snapshot_size`) and spaCy NER for compound keywords (`use_ner`). These need `pip install "pylathedb[bert]"`; the default ranking is unchanged and needs no extra dependencies.
+- `CandidateNetworkHandler.get_bert_model()`, which loads the embedding model on first use. Before, creating the handler loaded it.
+- `sqlalchemy` and `tqdm` are now dependencies.
+
+### Fixed
+- `BERTHandler.encode` used an undefined `model` and `embeddings` for `multi-qa-mpnet-base-dot-v1`.
+- `Graph.show()` and `CandidateNetwork.show()` import `display`.
+
 ## 1.0.10
 
 ### Fixed

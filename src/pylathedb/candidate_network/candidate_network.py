@@ -2,12 +2,8 @@ from graphviz import Digraph
 import json
 from collections import Counter  #used to check whether two CandidateNetworks are equal
 from queue import deque
-from sentence_transformers import util
-from sklearn.metrics.pairwise import euclidean_distances
 from numpy import array, char
-from sentence_transformers import util
-from sklearn.metrics.pairwise import euclidean_distances
-from numpy import array, char
+from IPython.display import display
 import pandas as pd
 
 from pylathedb.keyword_match import KeywordMatch
@@ -300,6 +296,10 @@ class CandidateNetwork(Graph):
         if cjn_ranking_method==0:
             self.score = query_match.total_score/len(self)
             return self.score
+
+        # Optional dependencies (pip install 'pylathedb[bert]'): imported only for BERT-based ranking
+        from sentence_transformers import util
+        from sklearn.metrics.pairwise import euclidean_distances
 
         sentences_to_compare = [f'query: {keyword_query}']+self.get_sentences(schema_graph,schema_index,database_handler,**kwargs)
 

@@ -236,7 +236,7 @@ class Lathe:
                         self.index_handler.schema_graph,
                         self.index_handler.schema_index,
                         self.database_handler,
-                        self.candidate_network_handler.bert_model,
+                        self.candidate_network_handler.get_bert_model(kwargs.get('cjn_ranking_method',0)),
                         **kwargs
                     )
 

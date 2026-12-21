@@ -157,3 +157,28 @@ def test_quoted_phrase_reaches_compound_filter():
     lathe.keyword_search('"julia roberts" films', use_result_class=False)
     args = lathe.keyword_match_handler.filter_kwmatches_by_compound_keywords.call_args.args
     assert args[1] == [['julia', 'roberts']]
+
+
+# ------------------------------------------------ optional BERT dependencies
+def test_import_does_not_load_heavy_bert_dependencies():
+    import sys
+    already = {m for m in ('torch', 'sentence_transformers', 'sklearn', 'spacy') if m in sys.modules}
+    import pylathedb.lathe, pylathedb.candidate_network  # noqa: F401
+    loaded_now = {m for m in ('torch', 'sentence_transformers', 'sklearn', 'spacy') if m in sys.modules}
+    assert loaded_now == already
+
+
+def test_default_cjn_ranking_needs_no_bert_model():
+    from pylathedb.candidate_network import CandidateNetworkHandler
+    assert CandidateNetworkHandler(MagicMock()).get_bert_model(0) is None
+
+
+def test_bert_ranking_without_extras_gives_clear_error():
+    try:
+        import sentence_transformers  # noqa: F401
+        pytest.skip('bert extra is installed')
+    except ImportError:
+        pass
+    from pylathedb.candidate_network import CandidateNetworkHandler
+    with pytest.raises(ImportError, match=r"pylathedb\[bert\]"):
+        CandidateNetworkHandler(MagicMock()).get_bert_model(1)

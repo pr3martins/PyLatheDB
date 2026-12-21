@@ -9,7 +9,8 @@ This guide is based on the library source (`src/pylathedb`) and on the [demo not
 - [5. Reading the results](#5-reading-the-results)
 - [6. Parameters](#6-parameters)
 - [7. Batch runs and evaluation](#7-batch-runs-and-evaluation)
-- [8. Troubleshooting](#8-troubleshooting)
+- [8. Optional: BERT-based CJN ranking](#8-optional-bert-based-cjn-ranking)
+- [9. Troubleshooting](#9-troubleshooting)
 
 ## 1. Installation
 
@@ -195,7 +196,36 @@ evaluated = lathe.evaluate_queryset(data)
 - `evaluate_queryset` compares the results with the golden standards (the `coffman_*` query sets include them) and reports QM and CJN ranking quality (MRR and P@k up to `max_k`, default 10), plus performance and counts of KMs, QMs and CJNs.
 - `preprocessed_results={query: result}` lets you reuse earlier results.
 
-## 8. Troubleshooting
+## 8. Optional: BERT-based CJN ranking
+
+Besides the classic Lathe score, CJNs can be ranked by comparing the keyword query with a *snapshot* of the rows each CJN returns, using sentence embeddings (`all-mpnet-base-v2`). This needs extra dependencies, which are **not** installed by default because they are large (PyTorch):
+
+```bash
+pip install "pylathedb[bert]"
+python -m spacy download en_core_web_sm   # only for use_ner=True
+```
+
+```python
+result = lathe.keyword_search(
+    'julia roberts films',
+    cjn_ranking_method=1,     # 0 = classic score (default, no extra dependencies)
+    bert_similarity='cos',    # 'cos', 'dot' or anything else for euclidean distance
+    snapshot_method='first',  # 'first', 'max_length', 'bow_size' or 'random'
+    snapshot_size=512,        # rows taken from each CJN's result
+)
+```
+
+| `cjn_ranking_method` | CJN score |
+|---|---|
+| `0` | Classic Lathe score (query match score / CJN size). No embeddings |
+| `1` | One sentence per row; the score is the mean similarity with the query |
+| `2` | All rows joined into a single sentence |
+| `3` | One sentence per CJN, listing the values of each attribute |
+| `4` | The whole snapshot as plain text |
+
+`use_ner=True` additionally finds compound keywords in the query with spaCy named-entity recognition. Without the extras, asking for these options raises an `ImportError` that names the missing package. The model is downloaded the first time it is used.
+
+## 9. Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|

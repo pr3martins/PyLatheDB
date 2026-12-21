@@ -1,6 +1,5 @@
 from queue import deque
 from copy import deepcopy
-from sentence_transformers import SentenceTransformer
 
 from pylathedb.utils import ConfigHandler,get_logger
 from pylathedb.keyword_match import KeywordMatch
@@ -12,7 +11,24 @@ logger = get_logger(__name__)
 class CandidateNetworkHandler:
     def __init__(self,database_handler):
         self.database_handler = database_handler
-        self.bert_model = SentenceTransformer('all-mpnet-base-v2')
+        self._bert_model = None
+
+    def get_bert_model(self, cjn_ranking_method=0):
+        '''Returns the sentence-embedding model used to rank CJNs, loaded on first use.
+        Method 0 (the default, classic Lathe score) doesn't need it, so it returns None
+        and the optional dependencies are not required.'''
+        if cjn_ranking_method == 0:
+            return None
+        if self._bert_model is None:
+            try:
+                from sentence_transformers import SentenceTransformer
+            except ImportError as e:
+                raise ImportError(
+                    "cjn_ranking_method != 0 needs the optional dependencies: "
+                    "pip install 'pylathedb[bert]'"
+                ) from e
+            self._bert_model = SentenceTransformer('all-mpnet-base-v2')
+        return self._bert_model
 
 
     def generate_cns(self,schema_index,schema_graph,ranked_query_matches,keywords,weight_scheme,keyword_query,**kwargs):
@@ -40,7 +56,7 @@ class CandidateNetworkHandler:
                     schema_graph,
                     schema_index,
                     self.database_handler,
-                    self.bert_model,
+                    self.get_bert_model(cjn_ranking_method),
                     **kwargs
                 )
 
