@@ -88,6 +88,7 @@ class DatabaseHandler:
 
     def exec_sql (self,sql,**kwargs):
         show_results=kwargs.get('show_results',True)
+        table = None
 
         with psycopg2.connect(**self.config.connection) as conn:
             with conn.cursor() as cur:
@@ -99,7 +100,7 @@ class DatabaseHandler:
                         table.field_names = [ f'{i}.{col[0]}' for i,col in enumerate(cur.description)]
                         for row in cur.fetchall():
                             table.add_row(row)
-                    if show_results:
+                    if show_results and table is not None:
                         print(table)
                 except Exception as e:
                     print(e)

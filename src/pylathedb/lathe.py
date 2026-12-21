@@ -43,9 +43,7 @@ class Lathe:
         self._queryset=None
 
     def load_queryset(self):
-        with open(self.config.queryset_filepath,mode='r') as f:
-            queryset = json.load(f)
-        self._queryset = queryset
+        return self.get_queryset(reload=True)
 
     def get_queryset(self,reload=False):
         if self._queryset is None or reload:
@@ -102,18 +100,23 @@ class Lathe:
         return evaluated_results
 
     def keyword_search(self,keyword_query=None,**kwargs):
-        max_qm_size=kwargs.get('max_qm_size', self.max_qm_size)
-        max_cjn_size=kwargs.get('max_cjn_size',self.max_cjn_size )
-        topk_cns=kwargs.get('topk_cns', self.topk_cns)
+        # `max_cjn_size` is the public name. The CJN generator calls it `max_cn_size`.
+        max_qm_size = kwargs.get('max_qm_size', self.max_qm_size)
+        max_cjn_size = kwargs.get('max_cjn_size', kwargs.get('max_cn_size', self.max_cjn_size))
+        topk_cns = kwargs.get('topk_cns', self.topk_cns)
         configuration = kwargs.get('configuration', self.configuration)
 
-        
-        max_num_query_matches,topk_cns_per_qm,max_database_accesses = configuration  
+        max_num_query_matches,topk_cns_per_qm,max_database_accesses = configuration
+
+        # Forward the resolved values: the handlers only see what is in kwargs.
+        kwargs['max_qm_size'] = max_qm_size
+        kwargs['max_cn_size'] = max_cjn_size
+        kwargs.pop('max_cjn_size', None)
+        kwargs['topk_cns'] = topk_cns
         kwargs['max_database_accesses']=max_database_accesses
         kwargs['instance_based_pruning'] = (max_database_accesses>0)
         kwargs['max_num_query_matches']=max_num_query_matches
         kwargs['topk_cns_per_qm']=topk_cns_per_qm
-        kwargs['weight_scheme'] = 0
 
         repeat = kwargs.get('repeat',1)
         assume_golden_qms = kwargs.get('assume_golden_qms',False)
@@ -123,10 +126,8 @@ class Lathe:
         show_kms_in_result = kwargs.get('show_kms_in_result',True)
         use_result_class = kwargs.get('use_result_class',True)
 
-        weight_scheme = kwargs.get('weight_scheme',0)
-        #preventing to send multiple values for weight_scheme
-        if 'weight_scheme' in kwargs:
-            del kwargs['weight_scheme']
+        # weight_scheme is passed positionally below, so remove it from kwargs
+        weight_scheme = kwargs.pop('weight_scheme',0)
 
         elapsed_time = {
             'km':[],
@@ -148,7 +149,7 @@ class Lathe:
 
         print(f'Keyword Query: {keyword_query}')
         keywords =  self.tokenizer.keywords(keyword_query)
-        compound_keywords =  self.tokenizer.keywords(keyword_query)
+        compound_keywords =  self.tokenizer.compound_keywords(keyword_query)
 
         for _ in range(repeat):
             
@@ -250,5 +251,6 @@ class Lathe:
     def create_indexes(self):
         self.index_handler.create_indexes()
 
-    def load_indexes(self):
-        self.index_handler.load_indexes()
+    def load_indexes(self,**kwargs):
+        '''kwargs (e.g. keywords={...}) are forwarded to IndexHandler.load_indexes.'''
+        self.index_handler.load_indexes(**kwargs)

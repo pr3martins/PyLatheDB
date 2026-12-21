@@ -81,9 +81,8 @@ class ConfigHandler:
             config = json.load(f)
         return config
     
-    def set_logging_level(self,ĺevel):
-        self.logging_mode = debug_mapping[ĺevel]
-        ConfigHandler.__instance['logging_mode']=self.logging_mode
+    def set_logging_level(self,level):
+        self.logging_mode = debug_mapping[level]
 
     def change_queryset(self,ans=None):
         if ans is None:
@@ -95,9 +94,12 @@ class ConfigHandler:
         if isinstance(ans, int):
             name,path = self.get_queryset_configs()[ans-1]
         else:
-            for name,path in self.get_queryset_configs():
-                if name == ans:
-                    break
+            configs = self.get_queryset_configs()
+            matches = [(name,path) for name,path in configs if name == ans]
+            if not matches:
+                valid = ', '.join(name for name,_ in configs)
+                raise ValueError(f'Unknown query set {ans!r}. Valid query sets: {valid}')
+            name,path = matches[0]
         print(path)
         previous_database = self.connection['database']
         
