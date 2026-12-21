@@ -1,0 +1,63 @@
+cff-version: 1.2.0
+message: "If you use PyLatheDB, please cite the ICDE 2023 demo paper below. For the Lathe framework itself, cite the IEEE Access paper."
+title: "PyLatheDB"
+type: software
+license: GPL-3.0-or-later
+repository-code: "https://github.com/pr3martins/PyLatheDB"
+url: "https://pypi.org/project/pylathedb/"
+authors:
+  - family-names: Martins
+    given-names: Paulo
+  - family-names: Afonso
+    given-names: Ariel
+  - family-names: da Silva
+    given-names: Altigran
+preferred-citation:
+  type: conference-paper
+  title: "PyLatheDB - A Library for Relational Keyword Search with Support to Schema References"
+  authors:
+    - family-names: Martins
+      given-names: Paulo
+    - family-names: Afonso
+      given-names: Ariel
+    - family-names: da Silva
+      given-names: Altigran
+  collection-title: "2023 IEEE 39th International Conference on Data Engineering (ICDE)"
+  year: 2023
+  month: 4
+  start: 3627
+  end: 3630
+  doi: "10.1109/ICDE55515.2023.00284"
+references:
+  - type: article
+    title: "Supporting Schema References in Keyword Queries Over Relational Databases"
+    authors:
+      - family-names: Martins
+        given-names: Paulo
+      - family-names: da Silva
+        given-names: Altigran Soares
+      - family-names: Afonso
+        given-names: Ariel
+      - family-names: Cavalcanti
+        given-names: João
+      - family-names: de Moura
+        given-names: Edleno
+    journal: "IEEE Access"
+    volume: 11
+    start: 92365
+    end: 92390
+    year: 2023
+    doi: "10.1109/ACCESS.2023.3308908"
+  - type: generic
+    title: "Transformer-based Ranking Approaches for Keyword Queries over Relational Databases"
+    authors:
+      - family-names: Martins
+        given-names: Paulo
+      - family-names: da Silva
+        given-names: Altigran
+      - family-names: Moreira
+        given-names: J.
+      - family-names: de Moura
+        given-names: Edleno
+    year: 2025
+    url: "https://arxiv.org/abs/2503.18768"
