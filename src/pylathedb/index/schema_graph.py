@@ -2,6 +2,7 @@ import pickle
 from os import makedirs
 from os.path import dirname
 from graphviz import Digraph
+from IPython.display import display
 
 from pylathedb.utils import Graph
 
