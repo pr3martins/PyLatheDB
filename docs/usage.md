@@ -57,7 +57,8 @@ The entries the code recognises (`ConfigHandler.known_entries`) are:
 | `queryset_config_filepath`, `dataset_config_filepath` | Which queryset and dataset are active |
 | `queryset_filepath`, `queryset_name` | The JSON list of `{"keyword_query": ...}` items |
 | `attributes_filepath` | Optional JSON list `[{"table": ..., "attributes": [...]}]`. If `null`, attributes come from `information_schema` |
-| `schema_index_filepath`, `value_index_filepath`, `schema_graph_filepath` | Where the indexes are stored |
+| `dataset_directory` | Folder that holds the indexes (`schema_graph`, `schema_index`, `value_index`) |
+| `schema_index_filepath`, `value_index_filepath`, `schema_graph_filepath` | Older alternative to `dataset_directory`: one path per index. Still supported |
 
 Any key ending in `_filepath` or `_directory` is automatically prefixed with the config directory.
 

@@ -28,6 +28,9 @@ class ConfigHandler:
         'queryset_name',
         'attributes_filepath',
         'dataset_directory',
+        'schema_index_filepath',
+        'value_index_filepath',
+        'schema_graph_filepath',
     }
 
     def __init__(self,**kwargs):

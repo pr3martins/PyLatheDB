@@ -7,7 +7,7 @@ from math import log
 from os.path import exists
 from glob import glob
 from os import remove, listdir
-from re import match
+import re
 
 from pylathedb.utils import ConfigHandler,get_logger,memory_size,calculate_tf,calculate_inverse_frequency,calculate_iaf
 from pylathedb.database import DatabaseHandler
@@ -30,6 +30,15 @@ class IndexHandler:
         
         self.partial_index_count=0
 
+    def _index_path(self,name):
+        '''Where an index is stored. Newer configs give a `dataset_directory`
+        (indexes are `<dataset_directory>/<name>`). Older configs give one
+        `<name>_filepath` entry per index, and keep working.'''
+        directory = getattr(self.config,'dataset_directory',None)
+        if directory:
+            return f'{directory}/{name}'
+        return getattr(self.config,f'{name}_filepath')
+
     def create_indexes(self):
         if not self.config.create_index:
             print(f'Index Creation is disabled.')
@@ -50,7 +59,7 @@ class IndexHandler:
         for constraint,values in fk_constraints.items():
             # cardinality,table,foreign_table,attribute_mappings = values
             self.schema_graph.add_fk_constraint(constraint,*values)
-        self.schema_graph.persist_to_file(f'{self.config.dataset_directory}/schema_graph')
+        self.schema_graph.persist_to_file(self._index_path('schema_graph'))
 
     def create_partial_schema_index(self):
         tables_attributes = None
@@ -80,7 +89,7 @@ class IndexHandler:
         
         def part_index():
             self.partial_index_count+=1
-            partial_index_filename = f'{self.config.dataset_directory}/value_index.part{self.partial_index_count:02d}'
+            partial_index_filename = f'{self._index_path("value_index")}.part{self.partial_index_count:02d}'
             print(partial_index_filename)
             logger.info(f'Storing value_index.part{self.partial_index_count} in {partial_index_filename}')
             self.value_index.persist_to_file(partial_index_filename)
@@ -98,7 +107,7 @@ class IndexHandler:
         part_index()
 
     def remove_partial_value_indexes(self):
-        filenames=glob(f'{self.config.dataset_directory}/value_index.part*')
+        filenames=glob(f'{self._index_path("value_index")}.part*')
         for filename in filenames:
             if exists(filename):
                 remove(filename)
@@ -122,13 +131,16 @@ class IndexHandler:
         num_total_attributes=self.schema_index.get_num_total_attributes()
         babel = BabelHash.babel
 
-        dataset_directory=self.config.dataset_directory
-        # Gets value_index parts ignoring the extensions and possible 
-        filenames={f'{dataset_directory}/{m.groups()[0]}' for f in listdir(dataset_directory) if (m:= match(r'(value_index.part\d+).*', f))}
-        
+        value_index_path = self._index_path('value_index')
+        # Partial indexes, ignoring any extension the shelve backend adds (.db, .dat, ...)
+        filenames = sorted({
+            re.match(r'(.*\.part\d+)',filename).group(1)
+            for filename in glob(f'{value_index_path}.part*')
+        })
+
         with ExitStack() as stack:
             partial_value_indexes = [stack.enter_context(shelve.open(fname,flag='r')) for fname in filenames]
-            final_value_index = stack.enter_context(shelve.open(f'{dataset_directory}/value_index',flag='n'))
+            final_value_index = stack.enter_context(shelve.open(value_index_path.replace('.db',''),flag='n'))
 
             for partial_value_index in partial_value_indexes:
                 babel.update(partial_value_index['__babel__'])
@@ -173,7 +185,7 @@ class IndexHandler:
                     final_value_index[word]=merged_value
 
     def process_norms(self):
-        with shelve.open(f'{self.config.dataset_directory}/value_index') as full_index:
+        with shelve.open(self._index_path('value_index')) as full_index:
             for word in full_index:
                 if word == '__babel__':
                     continue
@@ -194,10 +206,9 @@ class IndexHandler:
                 for weight_scheme in range(4):
                     self.schema_index[table][attribute]['norm'][weight_scheme] **= 0.5
 
-        self.schema_index.persist_to_file(f'{self.config.dataset_directory}/schema_index')
+        self.schema_index.persist_to_file(self._index_path('schema_index'))
 
     def load_indexes(self,**kwargs):
-        dataset_directory = self.config.dataset_directory
-        self.schema_graph.load_from_file(f'{dataset_directory}/schema_graph')
-        self.value_index.load_from_file(f'{dataset_directory}/value_index',**kwargs)
-        self.schema_index.load_from_file(f'{dataset_directory}/schema_index')
+        self.schema_graph.load_from_file(self._index_path('schema_graph'))
+        self.value_index.load_from_file(self._index_path('value_index'),**kwargs)
+        self.schema_index.load_from_file(self._index_path('schema_index'))
